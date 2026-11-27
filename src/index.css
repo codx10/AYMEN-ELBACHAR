@@ -1,36 +1,306 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
-    --font-display: 'Bricolage Grotesque', 'IBM Plex Sans Arabic', sans-serif;
+    --bg-base: #08060A;
+    --bg-panel: #120B12;
+    --accent-red: #FF2D4B;
+    --accent-red-soft: #FF7A8E;
+    --accent-gold: #FFB347;
+    --text-main: #F5EEF0;
+    --text-muted: #B9A9AF;
+    --spot-x: 50%;
+    --spot-y: 35%;
+    --font-display: 'Space Grotesk', 'IBM Plex Sans Arabic', sans-serif;
     --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
   }
 
   html {
     font-family: var(--font-sans);
+    background-color: var(--bg-base);
+    color: var(--text-main);
     scroll-behavior: smooth;
   }
 
-  html[dir='rtl'] {
-    font-family: 'IBM Plex Sans Arabic', var(--font-sans);
+  html[dir='rtl'],
+  html[dir='rtl'] body,
+  html[dir='rtl'] h1,
+  html[dir='rtl'] h2,
+  html[dir='rtl'] h3,
+  html[dir='rtl'] .font-display {
+    font-family: 'IBM Plex Sans Arabic', sans-serif;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
   }
 
-  html[dir='rtl'] h1,
-  html[dir='rtl'] h2,
-  html[dir='rtl'] h3,
-  html[dir='rtl'] .font-display {
-    font-family: 'IBM Plex Sans Arabic', var(--font-display);
+  /* Glowing red keyboard focus ring */
+  :focus-visible {
+    outline: 2px solid #FF2D4B;
+    outline-offset: 3px;
+    box-shadow: 0 0 14px rgba(255, 45, 75, 0.55);
   }
+}
 
-  code, pre, .font-mono {
-    font-family: var(--font-mono);
+/* Mouse radial spotlight (desktop hover devices only) */
+.cursor-spotlight {
+  background: radial-gradient(
+    520px circle at var(--spot-x) var(--spot-y),
+    rgba(255, 45, 75, 0.14),
+    rgba(255, 179, 71, 0.06) 35%,
+    transparent 70%
+  );
+}
+
+@media (hover: none), (pointer: coarse) {
+  .cursor-spotlight {
+    display: none;
   }
+}
+
+/* Crisp subtle neon aura (keeps letter edges sharp) */
+@keyframes neonPulse {
+  0%, 100% {
+    text-shadow:
+      0 0 12px rgba(255, 45, 75, 0.3),
+      0 0 28px rgba(255, 45, 75, 0.14);
+  }
+  50% {
+    text-shadow:
+      0 0 18px rgba(255, 45, 75, 0.48),
+      0 0 42px rgba(255, 45, 75, 0.22);
+  }
+}
+
+.hero-neon-name {
+  animation: neonPulse 3.8s ease-in-out infinite;
+}
+
+/* Aurora radial-gradient layers (transform & opacity ONLY, zero large blur filter) */
+@keyframes auroraDriftA {
+  0%, 100% {
+    transform: translate3d(-4%, -2%, 0) scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: translate3d(6%, 4%, 0) scale(1.08);
+    opacity: 0.95;
+  }
+}
+
+@keyframes auroraDriftB {
+  0%, 100% {
+    transform: translate3d(4%, 3%, 0) scale(1.04);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(-5%, -4%, 0) scale(0.96);
+    opacity: 0.85;
+  }
+}
+
+.aurora-layer-red {
+  background: radial-gradient(circle at 25% 30%, rgba(255, 45, 75, 0.22), transparent 55%);
+  animation: auroraDriftA 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.aurora-layer-gold {
+  background: radial-gradient(circle at 75% 65%, rgba(255, 179, 71, 0.14), transparent 52%);
+  animation: auroraDriftB 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Portrait spinning gold-red ring & gentle float */
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes chipFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes chipFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+.animate-ring-spin {
+  animation: spinSlow 16s linear infinite;
+  will-change: transform;
+}
+
+.animate-ring-spin-reverse {
+  animation: spinSlow 24s linear infinite reverse;
+  will-change: transform;
+}
+
+.animate-portrait-float {
+  animation: floatGentle 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-chip-a {
+  animation: chipFloatA 4.6s ease-in-out infinite;
+}
+
+.animate-chip-b {
+  animation: chipFloatB 5.4s ease-in-out infinite;
+}
+
+/* Button pulsing crimson glow */
+@keyframes buttonGlowPulse {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(255, 45, 75, 0.35), 0 0 40px rgba(255, 45, 75, 0.15);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(255, 45, 75, 0.62), 0 0 52px rgba(255, 45, 75, 0.25);
+  }
+}
+
+.btn-crimson-pulse {
+  animation: buttonGlowPulse 3.2s ease-in-out infinite;
+}
+
+/* Animated gradient text for key highlight */
+@keyframes gradientShift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Intro curtain red-line sweep */
+@keyframes drawRedLine {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.intro-line-draw {
+  transform-origin: center;
+  animation: drawRedLine 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Skills marquee scrolling track */
+@keyframes marqueeScroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes marqueeScrollRtl {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(50%, 0, 0);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 28s linear infinite;
+  will-change: transform;
+}
+
+html[dir='rtl'] .marquee-track {
+  animation-name: marqueeScrollRtl;
+}
+
+.marquee-wrapper:hover .marquee-track,
+.marquee-wrapper:focus-within .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Floating gallery gentle drift (transform only) */
+@keyframes galleryFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes galleryFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, 7px, 0);
+  }
+}
+
+@keyframes galleryFloatC {
+  0%, 100% {
+    transform: translate3d(0, -4px, 0);
+  }
+  50% {
+    transform: translate3d(0, 5px, 0);
+  }
+}
+
+.gallery-float-a {
+  animation: galleryFloatA 6.4s ease-in-out infinite;
+}
+
+.gallery-float-b {
+  animation: galleryFloatB 7.2s ease-in-out infinite;
+}
+
+.gallery-float-c {
+  animation: galleryFloatC 5.8s ease-in-out infinite;
+}
+
+/* Scroll reveal sections (transform + opacity only) */
+@keyframes sectionReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.reveal-enter {
+  animation: sectionReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -38,9 +308,49 @@
     scroll-behavior: auto;
   }
 
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .hero-neon-name,
+  .aurora-layer-red,
+  .aurora-layer-gold,
+  .animate-ring-spin,
+  .animate-ring-spin-reverse,
+  .animate-portrait-float,
+  .animate-chip-a,
+  .animate-chip-b,
+  .btn-crimson-pulse,
+  .marquee-track,
+  .intro-line-draw,
+  .gallery-float-a,
+  .gallery-float-b,
+  .gallery-float-c,
+  .reveal-enter {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .marquee-track {
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+
+  .marquee-list {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .marquee-duplicate {
+    display: none;
+  }
+
+  /* Preserve static glow in reduced-motion mode */
+  .hero-neon-name {
+    text-shadow:
+      0 0 14px rgba(255, 45, 75, 0.38),
+      0 0 32px rgba(255, 45, 75, 0.18);
+  }
+
+  .btn-crimson-pulse {
+    box-shadow: 0 0 20px rgba(255, 45, 75, 0.45);
   }
 }

@@ -3,58 +3,107 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AboutSection } from './components/AboutSection';
-import { BeyondAndVisionSection } from './components/BeyondAndVisionSection';
 import { ContactAndFooter } from './components/ContactAndFooter';
-import { CvModal } from './components/CvModal';
+import { GallerySection } from './components/GallerySection';
 import { HeroSection } from './components/HeroSection';
+import { IntroCurtain } from './components/IntroCurtain';
+import { JourneySection } from './components/JourneySection';
 import { Navbar, type SectionId } from './components/Navbar';
 import { ProjectsSection } from './components/ProjectsSection';
 import { SkillsSection } from './components/SkillsSection';
-import { TimelineSection } from './components/TimelineSection';
 import { PORTFOLIO_CONTENT } from './data/portfolioData';
 import {
+  computeScrollProgress,
   getLanguageDirection,
   type LanguageCode,
-  type ThemeMode,
 } from './utils/portfolioHelpers';
 
 const OBSERVED_SECTIONS: SectionId[] = [
   'about',
-  'education',
-  'experience',
+  'journey',
   'projects',
   'skills',
+  'gallery',
   'contact',
 ];
 
 export default function App() {
   const [lang, setLang] = useState<LanguageCode>('en');
-  const [theme, setTheme] = useState<ThemeMode>('dark');
   const [activeSection, setActiveSection] = useState<SectionId>('about');
-  const [cvModalOpen, setCvModalOpen] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [langFading, setLangFading] = useState(false);
 
   const t = PORTFOLIO_CONTENT[lang];
   const dir = getLanguageDirection(lang);
+  const langTimerRef = useRef<number | null>(null);
 
-  // Sync HTML lang, dir (LTR/RTL), and Tailwind dark class
+  // Sync HTML lang & RTL/LTR direction
   useEffect(() => {
     const root = document.documentElement;
     root.lang = lang;
     root.dir = dir;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-  }, [lang, dir, theme]);
+  }, [lang, dir]);
 
-  // Track active section in viewport for sticky navbar highlight
+  // Update cursor spotlight via CSS variables inside requestAnimationFrame (desktop hover only)
   useEffect(() => {
-    const elements = OBSERVED_SECTIONS.map((id) => document.getElementById(id)).filter(
-      (el): el is HTMLElement => el !== null
-    );
+    if (
+      window.matchMedia('(pointer: coarse)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+
+    let rafPending = false;
+    let nextX = 0;
+    let nextY = 0;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      nextX = e.clientX;
+      nextY = e.clientY;
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(() => {
+        document.documentElement.style.setProperty('--spot-x', `${nextX}px`);
+        document.documentElement.style.setProperty('--spot-y', `${nextY}px`);
+        rafPending = false;
+      });
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onPointerMove);
+  }, []);
+
+  // Top scroll progress bar ratio
+  useEffect(() => {
+    let rafPending = false;
+    const onScroll = () => {
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(() => {
+        const maxScroll =
+          document.documentElement.scrollHeight - window.innerHeight;
+        setScrollProgress(computeScrollProgress(window.scrollY, maxScroll));
+        rafPending = false;
+      });
+    };
+
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  // Track active navigation section
+  useEffect(() => {
+    const elements = OBSERVED_SECTIONS.map((id) =>
+      document.getElementById(id)
+    ).filter((el): el is HTMLElement => el !== null);
 
     if (elements.length === 0) return;
 
@@ -78,6 +127,18 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
 
+  const handleLanguageChange = (nextLang: LanguageCode) => {
+    if (nextLang === lang) return;
+    if (langTimerRef.current) {
+      window.clearTimeout(langTimerRef.current);
+    }
+    setLangFading(true);
+    langTimerRef.current = window.setTimeout(() => {
+      setLang(nextLang);
+      setLangFading(false);
+    }, 110);
+  };
+
   const scrollToSection = (id: SectionId) => {
     setActiveSection(id);
     const el = document.getElementById(id);
@@ -89,36 +150,48 @@ export default function App() {
   return (
     <div
       dir={dir}
-      className="min-h-screen bg-[#F6F7FA] text-[#0E172A] transition-colors duration-200 dark:bg-[#08101E] dark:text-[#F2F4F8]"
+      className="relative min-h-screen bg-[#08060A] text-[#F5EEF0] selection:bg-[#FF2D4B]/35 selection:text-white"
     >
-      <Navbar t={t} activeSection={activeSection} onNavigate={scrollToSection} />
+      <IntroCurtain name={t.hero.name} skipLabel={t.controls.skipIntro} />
 
-      <main>
+      {/* Mouse radial spotlight overlay (hidden on touch devices) */}
+      <div
+        aria-hidden="true"
+        className="cursor-spotlight pointer-events-none fixed inset-0 z-30"
+      />
+
+      <Navbar
+        t={t}
+        lang={lang}
+        activeSection={activeSection}
+        scrollProgress={scrollProgress}
+        showGalleryLink={true}
+        onChangeLang={handleLanguageChange}
+        onNavigate={scrollToSection}
+      />
+
+      <main
+        className={`transition-opacity duration-150 ${
+          langFading ? 'opacity-60' : 'opacity-100'
+        }`}
+      >
         <HeroSection
-          t={t}
-          lang={lang}
-          theme={theme}
-          onChangeLang={setLang}
-          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          t={t.hero}
           onViewProjects={() => scrollToSection('projects')}
-          onOpenCv={() => setCvModalOpen(true)}
-          onContactMe={() => scrollToSection('contact')}
         />
 
         <AboutSection t={t.about} />
 
-        <TimelineSection education={t.education} experience={t.experience} />
+        <JourneySection t={t.journey} />
 
         <ProjectsSection t={t.projects} />
 
         <SkillsSection t={t.skills} />
 
-        <BeyondAndVisionSection beyond={t.beyond} vision={t.vision} />
+        <GallerySection t={t.gallery} lang={lang} dir={dir} />
 
         <ContactAndFooter t={t} lang={lang} />
       </main>
-
-      <CvModal open={cvModalOpen} onClose={() => setCvModalOpen(false)} t={t} />
     </div>
   );
 }

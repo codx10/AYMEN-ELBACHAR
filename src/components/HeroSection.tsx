@@ -1,176 +1,314 @@
-import { ArrowDownRight, Download, Mail, Moon, Sun, User } from 'lucide-react';
+import { ArrowDownRight, FileText } from 'lucide-react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { PROFILE_META, type PortfolioTranslation } from '../data/portfolioData';
-import type { LanguageCode, ThemeMode } from '../utils/portfolioHelpers';
-import { LogicGateHeroCanvas } from './LogicGateHeroCanvas';
+import { stepTypewriter, type TypewriterState } from '../utils/portfolioHelpers';
 
 interface HeroSectionProps {
-  t: PortfolioTranslation;
-  lang: LanguageCode;
-  theme: ThemeMode;
-  onChangeLang: (lang: LanguageCode) => void;
-  onToggleTheme: () => void;
+  t: PortfolioTranslation['hero'];
   onViewProjects: () => void;
-  onOpenCv: () => void;
-  onContactMe: () => void;
 }
 
-const LANGUAGES: { code: LanguageCode; label: string }[] = [
-  { code: 'en', label: 'EN' },
-  { code: 'fr', label: 'FR' },
-  { code: 'ar', label: 'AR' },
-];
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  alpha: number;
+  gold: boolean;
+}
 
-export function HeroSection({
-  t,
-  lang,
-  theme,
-  onChangeLang,
-  onToggleTheme,
-  onViewProjects,
-  onOpenCv,
-  onContactMe,
-}: HeroSectionProps) {
+export function HeroSection({ t, onViewProjects }: HeroSectionProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const nameRef = useRef<HTMLHeadingElement | null>(null);
+  const [nameNearCursor, setNameNearCursor] = useState(false);
+
+  // Typewriter state resets cleanly when language phrases change
+  const [typeState, setTypeState] = useState<TypewriterState>({
+    phraseIndex: 0,
+    charCount: 0,
+    deleting: false,
+  });
+
+  useEffect(() => {
+    setTypeState({ phraseIndex: 0, charCount: t.roles[0]?.length ?? 0, deleting: false });
+  }, [t.roles]);
+
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const currentPhrase = t.roles[typeState.phraseIndex % t.roles.length] ?? '';
+    const atFullWord = !typeState.deleting && typeState.charCount === currentPhrase.length;
+    const delay = atFullWord ? 1350 : typeState.deleting ? 42 : 78;
+
+    const timer = window.setTimeout(() => {
+      setTypeState((prev) => stepTypewriter(prev, t.roles));
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [typeState, t.roles]);
+
+  // Ember particles canvas (max 50 desktop, max 20 mobile, pauses on tab hidden, off on reduced-motion)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const isMobile = window.innerWidth < 768;
+    const count = isMobile ? 20 : 50;
+
+    let width = 1;
+    let height = 1;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(1, Math.floor(rect.width));
+      height = Math.max(1, Math.floor(rect.height));
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    const particles: Particle[] = Array.from({ length: count }, (_, idx) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: (Math.random() - 0.5) * 0.35,
+      vy: -0.25 - Math.random() * 0.55,
+      size: 1.1 + Math.random() * 1.9,
+      alpha: 0.25 + Math.random() * 0.55,
+      gold: idx % 4 === 0,
+    }));
+
+    let rafId = 0;
+
+    const tick = () => {
+      if (!document.hidden) {
+        ctx.clearRect(0, 0, width, height);
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.y < -8) {
+            p.y = height + 8;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -8) p.x = width + 8;
+          if (p.x > width + 8) p.x = -8;
+
+          ctx.fillStyle = p.gold
+            ? `rgba(255, 179, 71, ${p.alpha})`
+            : `rgba(255, 45, 75, ${p.alpha})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden && rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (!document.hidden && !rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  // Magnetic button transform (desktop hover devices only, never on touch)
+  const handleMagneticMove = (e: MouseEvent<HTMLElement>) => {
+    if (
+      window.matchMedia('(pointer: coarse)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const dx = ((e.clientX - rect.left) / rect.width - 0.5) * 12;
+    const dy = ((e.clientY - rect.top) / rect.height - 0.5) * 10;
+    el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+  };
+
+  const handleMagneticLeave = (e: MouseEvent<HTMLElement>) => {
+    e.currentTarget.style.transform = 'translate3d(0, 0, 0)';
+  };
+
+  const handleHeroPointerMove = (e: MouseEvent<HTMLElement>) => {
+    if (!nameRef.current || window.matchMedia('(pointer: coarse)').matches) return;
+    const rect = nameRef.current.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+    setNameNearCursor(dist < 260);
+  };
+
+  const activePhrase = t.roles[typeState.phraseIndex % t.roles.length] ?? '';
+  const typedText = activePhrase.slice(0, typeState.charCount);
+
   return (
     <section
       id="top"
-      className="relative overflow-hidden border-b border-slate-200/80 pb-16 pt-6 sm:pb-24 sm:pt-8 dark:border-slate-800/80"
+      onMouseMove={handleHeroPointerMove}
+      onMouseLeave={() => setNameNearCursor(false)}
+      className="relative overflow-hidden border-b border-[#FF2D4B]/15 py-14 sm:py-20 lg:py-24"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Toolbar inside Hero (kept out of <header> per Top Bar Contract) */}
-        <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-xs font-medium tracking-wide text-slate-600 dark:text-slate-400">
-            {t.hero.kicker}
-          </p>
+      {/* Radial-gradient aurora (transform + opacity only, no heavy filter: blur) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="aurora-layer-red absolute -inset-24" />
+        <div className="aurora-layer-gold absolute -inset-24" />
+        <canvas
+          ref={canvasRef}
+          data-testid="ember-canvas"
+          className="absolute inset-0 h-full w-full"
+        />
+      </div>
 
-          <div className="flex items-center gap-3">
-            {/* One-click Language Switcher: EN / FR / AR */}
-            <div
-              role="group"
-              aria-label={t.controls.languageLabel}
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#0D1729]"
-            >
-              {LANGUAGES.map((item) => {
-                const active = lang === item.code;
-                return (
-                  <button
-                    key={item.code}
-                    type="button"
-                    onClick={() => onChangeLang(item.code)}
-                    aria-pressed={active}
-                    className={`min-h-[32px] rounded-md px-2.5 text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[#C94E27] text-white dark:bg-[#E4673E] dark:text-[#08101E]'
-                        : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+      <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+          {/* Left Column: Crisp Neon Name + Typewriter Title + Magnetic CTAs */}
+          <div className="lg:col-span-7">
+            <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#FF7A8E] sm:text-sm">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[#FF2D4B] shadow-[0_0_8px_#FF2D4B]"
+              />
+              <span>{t.locationLine}</span>
+            </p>
 
-            {/* Dark / Light Mode Toggle */}
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={theme === 'dark' ? t.controls.themeToLight : t.controls.themeToDark}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-800 dark:bg-[#0D1729] dark:text-slate-200 dark:hover:bg-slate-800/80"
+            <h1
+              ref={nameRef}
+              className="hero-neon-name mt-4 font-display text-4xl font-bold tracking-[-0.025em] leading-[1.05] text-[#F5EEF0] [text-wrap:balance] sm:text-5xl lg:text-6xl transition-[text-shadow] duration-200"
+              style={
+                nameNearCursor
+                  ? {
+                      textShadow:
+                        '0 0 22px rgba(255,45,75,0.68), 0 0 48px rgba(255,45,75,0.32)',
+                    }
+                  : undefined
+              }
             >
-              {theme === 'dark' ? (
-                <Sun className="h-4 w-4 text-[#E4673E]" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4 text-[#C94E27]" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">
-                {theme === 'dark' ? t.controls.themeLightLabel : t.controls.themeDarkLabel}
+              {t.name}
+            </h1>
+
+            {/* Rotating Typewriter Role */}
+            <p
+              aria-live="polite"
+              className="mt-4 flex min-h-[2.25rem] items-center font-display text-xl font-semibold tracking-tight text-[#FFB347] sm:text-2xl"
+            >
+              <span aria-hidden="true" className="me-2 text-[#FF2D4B]/80">
+                //
               </span>
-            </button>
-          </div>
-        </div>
+              <span>{typedText}</span>
+              <span
+                aria-hidden="true"
+                className="ms-1 inline-block h-5 w-0.5 align-middle bg-[#FF2D4B] shadow-[0_0_8px_#FF2D4B]"
+              />
+            </p>
 
-        {/* 2-Column Split Hero */}
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-          {/* Left Column: Identity, Tagline, Intro, CTAs */}
-          <div className="flex flex-col justify-center lg:col-span-7 lg:pt-4">
-            <div>
-              <h1 className="font-display text-4xl font-bold tracking-tight text-slate-950 [text-wrap:balance] sm:text-5xl lg:text-6xl dark:text-[#F2F4F8]">
-                {t.hero.name}
-              </h1>
+            <p className="mt-5 max-w-[60ch] text-base leading-relaxed text-[#B9A9AF] sm:text-lg">
+              {t.intro}
+            </p>
 
-              <p className="mt-4 font-display text-lg font-medium text-[#C94E27] sm:text-xl dark:text-[#E4673E]">
-                {t.hero.tagline}
-              </p>
-
-              <p className="mt-6 max-w-2xl text-base leading-relaxed text-slate-700 sm:text-lg dark:text-slate-300">
-                {t.hero.intro}
-              </p>
-            </div>
-
-            {/* Action buttons: 1 dominant primary CTA + 2 clean secondary actions */}
-            <div className="mt-8 flex flex-wrap items-center gap-3 pt-2">
+            <div className="mt-8 flex flex-wrap items-center gap-4">
               <button
                 type="button"
                 onClick={onViewProjects}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#C94E27] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#B2421E] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C94E27] dark:bg-[#E4673E] dark:text-[#08101E] dark:hover:bg-[#F07A54] dark:focus-visible:outline-[#E4673E]"
+                onMouseMove={handleMagneticMove}
+                onMouseLeave={handleMagneticLeave}
+                className="btn-crimson-pulse inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#FF2D4B] px-6 py-3 text-sm font-semibold text-white transition-[transform,background-color,box-shadow] duration-150 hover:bg-[#FF4661] whitespace-nowrap shrink-0"
               >
-                <span>{t.hero.ctaProjects}</span>
+                <span>{t.ctaProjects}</span>
                 <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
               </button>
 
-              <button
-                type="button"
-                onClick={onOpenCv}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition-colors duration-150 hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-[#0D1729] dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-800/70"
+              <a
+                href={PROFILE_META.cvPdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onMouseMove={handleMagneticMove}
+                onMouseLeave={handleMagneticLeave}
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-[#FF2D4B]/45 bg-[#120B12]/90 px-5 py-3 text-sm font-semibold text-[#F5EEF0] transition-[transform,border-color,box-shadow] duration-150 hover:border-[#FFB347] hover:shadow-[0_0_20px_rgba(255,179,71,0.25)] whitespace-nowrap shrink-0"
               >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>{t.hero.ctaCv}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onContactMe}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-transparent px-4 py-2.5 text-sm font-semibold text-slate-800 transition-colors duration-150 hover:border-[#C94E27] hover:text-[#C94E27] whitespace-nowrap shrink-0 dark:border-slate-700 dark:text-slate-200 dark:hover:border-[#E4673E] dark:hover:text-[#E4673E]"
-              >
-                <Mail className="h-4 w-4" aria-hidden="true" />
-                <span>{t.hero.ctaContact}</span>
-              </button>
+                <FileText className="h-4 w-4 text-[#FFB347]" aria-hidden="true" />
+                <span>{t.ctaCv}</span>
+              </a>
             </div>
           </div>
 
-          {/* Right Column: [PHOTO] Frame + Interactive 8-Bit Adder */}
-          <div className="flex flex-col justify-between gap-4 lg:col-span-5">
-            {/* Portrait Slot ([PHOTO] placeholder or actual portrait image) */}
-            <div className="relative flex items-center gap-4 rounded-xl border border-slate-200 bg-white/85 p-4 dark:border-slate-800 dark:bg-[#0D1729]/90">
-              {PROFILE_META.photoUrl ? (
-                <img
-                  src={PROFILE_META.photoUrl}
-                  alt={t.hero.name}
-                  referrerPolicy="no-referrer"
-                  className="h-24 w-24 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700"
-                />
-              ) : (
+          {/* Right Column: Floating Portrait in Spinning Gold-Red Ring + Orbiting Dots & Chips */}
+          <div className="flex justify-center lg:col-span-5">
+            <div className="relative flex h-72 w-72 items-center justify-center sm:h-80 sm:w-80">
+              <div className="animate-portrait-float relative flex h-60 w-60 items-center justify-center sm:h-72 sm:w-72">
+                {/* Outer spinning gold-red gradient ring */}
                 <div
-                  aria-label={t.hero.photoPlaceholderLabel}
-                  className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-lg border border-dashed border-[#C94E27]/60 bg-[#C94E27]/5 px-2 text-center text-[#C94E27] dark:border-[#E4673E]/60 dark:bg-[#E4673E]/10 dark:text-[#E4673E]"
+                  aria-hidden="true"
+                  className="animate-ring-spin absolute inset-0 rounded-full p-[3px] shadow-[0_0_38px_rgba(255,45,75,0.4)]"
+                  style={{
+                    background:
+                      'conic-gradient(from 0deg, #FF2D4B, #FFB347, rgba(255,45,75,0.2), #FF2D4B)',
+                  }}
                 >
-                  <User className="h-6 w-6 mb-1" aria-hidden="true" />
-                  <span className="font-mono text-[11px] leading-tight font-semibold">
-                    {t.hero.photoPlaceholderLabel}
-                  </span>
+                  <div className="h-full w-full rounded-full bg-[#08060A]" />
                 </div>
-              )}
-              <div className="min-w-0">
-                <p className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {t.hero.name}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {PROFILE_META.photoUrl ? t.hero.kicker : t.hero.photoPlaceholderHint}
-                </p>
-              </div>
-            </div>
 
-            {/* Interactive 8-Bit Logic-Gate Canvas & Adder */}
-            <LogicGateHeroCanvas t={t.hero} theme={theme} />
+                {/* Orbiting small dots */}
+                <div aria-hidden="true" className="animate-ring-spin-reverse absolute -inset-4">
+                  <span className="absolute left-1/2 top-0 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-[#FFB347] shadow-[0_0_12px_#FFB347]" />
+                  <span className="absolute bottom-2 right-5 h-2 w-2 rounded-full bg-[#FF2D4B] shadow-[0_0_10px_#FF2D4B]" />
+                </div>
+
+                {/* Portrait image */}
+                <div className="relative h-[calc(100%-12px)] w-[calc(100%-12px)] overflow-hidden rounded-full border border-[#FF2D4B]/30 bg-[#120B12]">
+                  <img
+                    src={PROFILE_META.photoUrl}
+                    alt={t.photoAlt}
+                    width={1000}
+                    height={1000}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-center"
+                  />
+                </div>
+              </div>
+
+              {/* 4 Floating Orbit Chips */}
+              {t.orbitChips[0] && (
+                <span className="animate-chip-a pointer-events-none absolute start-0 top-6 rounded-full border border-[#FF2D4B]/45 bg-[#120B12]/95 px-3 py-1 text-xs font-semibold text-[#F5EEF0] shadow-[0_0_16px_rgba(255,45,75,0.3)]">
+                  {t.orbitChips[0]}
+                </span>
+              )}
+              {t.orbitChips[1] && (
+                <span className="animate-chip-b pointer-events-none absolute end-0 top-12 rounded-full border border-[#FFB347]/50 bg-[#120B12]/95 px-3 py-1 text-xs font-semibold text-[#FFB347] shadow-[0_0_14px_rgba(255,179,71,0.25)]">
+                  {t.orbitChips[1]}
+                </span>
+              )}
+              {t.orbitChips[2] && (
+                <span className="animate-chip-b pointer-events-none absolute bottom-10 start-2 rounded-full border border-[#FFB347]/50 bg-[#120B12]/95 px-3 py-1 text-xs font-semibold text-[#FFB347] shadow-[0_0_14px_rgba(255,179,71,0.25)]">
+                  {t.orbitChips[2]}
+                </span>
+              )}
+              {t.orbitChips[3] && (
+                <span className="animate-chip-a pointer-events-none absolute bottom-4 end-1 rounded-full border border-[#FF2D4B]/45 bg-[#120B12]/95 px-3 py-1 text-xs font-semibold text-[#F5EEF0] shadow-[0_0_16px_rgba(255,45,75,0.3)]">
+                  {t.orbitChips[3]}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
